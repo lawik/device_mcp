@@ -1,4 +1,4 @@
-defmodule NervesMCP.History do
+defmodule DeviceMCP.History do
   @moduledoc """
   Stores recent device output in a circular buffer.
   """

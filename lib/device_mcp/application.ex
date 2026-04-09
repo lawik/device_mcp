@@ -1,4 +1,4 @@
-defmodule NervesMCP.Application do
+defmodule DeviceMCP.Application do
   @moduledoc false
 
   use Application
@@ -7,22 +7,22 @@ defmodule NervesMCP.Application do
   def start(_type, _args) do
     EMCP.SessionStore.ETS.init()
 
-    config = Application.get_env(:nerves_mcp, :connection, [])
+    config = Application.get_env(:device_mcp, :connection, [])
 
     children =
       if Keyword.has_key?(config, :type) do
         # Connection configured via config.exs — start everything
         connection_child =
           case Keyword.fetch!(config, :type) do
-            :uart -> NervesMCP.Connection.UART
-            :ssh -> NervesMCP.Connection.SSH
+            :uart -> DeviceMCP.Connection.UART
+            :ssh -> DeviceMCP.Connection.SSH
           end
 
-        port = Application.get_env(:nerves_mcp, :port, 13000)
+        port = Application.get_env(:device_mcp, :port, 13000)
 
         [
-          NervesMCP.History,
-          {Bandit, plug: NervesMCP.Router, port: port},
+          DeviceMCP.History,
+          {Bandit, plug: DeviceMCP.Router, port: port},
           connection_child
         ]
       else
@@ -30,7 +30,7 @@ defmodule NervesMCP.Application do
         []
       end
 
-    opts = [strategy: :one_for_one, name: NervesMCP.Supervisor]
+    opts = [strategy: :one_for_one, name: DeviceMCP.Supervisor]
     Supervisor.start_link(children, opts)
   end
 end

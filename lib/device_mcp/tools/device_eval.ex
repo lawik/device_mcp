@@ -1,11 +1,11 @@
-defmodule NervesMCP.Tools.DeviceEval do
+defmodule DeviceMCP.Tools.DeviceEval do
   @moduledoc """
-  Evaluate Elixir code on a connected Nerves device.
+  Run a command on a connected embedded device.
 
   The device must be connected via serial (UART) or SSH.
   Configure the connection in the application config.
 
-  Returns the result of the evaluated expression as inspected output.
+  Returns the command output.
   """
 
   @behaviour EMCP.Tool
@@ -14,36 +14,36 @@ defmodule NervesMCP.Tools.DeviceEval do
   def name, do: "device_eval"
 
   @impl EMCP.Tool
-  def description, do: "Evaluate Elixir code on the connected Nerves device and return the expression result"
+  def description, do: "Run a command on the connected device and return the output"
 
   @impl EMCP.Tool
   def input_schema do
     %{
       type: :object,
       properties: %{
-        code: %{type: :string, description: "Elixir code to evaluate on the device"},
+        command: %{type: :string, description: "Command to run on the device"},
         timeout: %{type: :integer, description: "Timeout in milliseconds (default: 15000)"}
       },
-      required: [:code]
+      required: [:command]
     }
   end
 
   @impl EMCP.Tool
   def call(_conn, args) do
-    code = args["code"]
+    command = args["command"]
     timeout = args["timeout"] || 15000
 
-    config = Application.get_env(:nerves_mcp, :connection, [])
+    config = Application.get_env(:device_mcp, :connection, [])
     connection_type = Keyword.get(config, :type, :uart)
 
     result =
       try do
         case connection_type do
           :uart ->
-            NervesMCP.Connection.UART.eval(code, timeout)
+            DeviceMCP.Connection.UART.eval(command, timeout)
 
           :ssh ->
-            NervesMCP.Connection.SSH.eval(code, timeout)
+            DeviceMCP.Connection.SSH.eval(command, timeout)
 
           other ->
             {:error, "Unknown connection type: #{inspect(other)}"}

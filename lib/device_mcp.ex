@@ -1,12 +1,12 @@
-defmodule NervesMCP do
+defmodule DeviceMCP do
   @moduledoc """
-  MCP Server for interacting with Nerves devices.
+  MCP Server for interacting with embedded devices.
 
   ## Running the Server
 
   Start with `mix run --no-halt` or `iex -S mix`.
 
-  The MCP server will be available at: `http://localhost:8080/mcp`
+  The MCP server will be available at: `http://localhost:13000/mcp`
 
   ## Configuration
 
@@ -14,32 +14,32 @@ defmodule NervesMCP do
 
   ### HTTP Server Port
 
-      config :nerves_mcp, :port, 8080
+      config :device_mcp, :port, 13000
 
   ### UART (Serial) Connection
 
-      config :nerves_mcp, :connection,
+      config :device_mcp, :connection,
         type: :uart,
-        port: "/dev/ttyUSB2",
+        port: "/dev/ttyUSB0",
         speed: 115_200
 
   ### SSH Connection
 
-      config :nerves_mcp, :connection,
+      config :device_mcp, :connection,
         type: :ssh,
-        host: "nerves.local",
+        host: "device.local",
         user: "root",
         port: 22
 
   ## Interactive Console
 
-  Call `NervesMCP.console()` to enter an interactive console session.
+  Call `DeviceMCP.console()` to enter an interactive console session.
   Type `#quit` to exit and return to IEx, or `#history` to view buffered output.
 
   ## Output History
 
   Device output that arrives when no console is attached is stored in a
-  circular buffer. Call `NervesMCP.history()` to view it, or use `#history`
+  circular buffer. Call `DeviceMCP.history()` to view it, or use `#history`
   in the console.
   """
 
@@ -50,13 +50,13 @@ defmodule NervesMCP do
   commands directly. Type `#quit` to exit the console and return to IEx.
   """
   def console do
-    config = Application.get_env(:nerves_mcp, :connection, [])
+    config = Application.get_env(:device_mcp, :connection, [])
     connection_type = Keyword.get(config, :type, :uart)
 
     connection_module =
       case connection_type do
-        :uart -> NervesMCP.Connection.UART
-        :ssh -> NervesMCP.Connection.SSH
+        :uart -> DeviceMCP.Connection.UART
+        :ssh -> DeviceMCP.Connection.SSH
       end
 
     # Start a process to receive and display console data
@@ -89,7 +89,7 @@ defmodule NervesMCP do
   in a circular buffer. Use this to view what you might have missed.
   """
   def history do
-    IO.puts(NervesMCP.History.get())
+    IO.puts(DeviceMCP.History.get())
     :ok
   end
 
@@ -217,7 +217,7 @@ defmodule NervesMCP do
 
           "#history" ->
             IO.puts("--- History ---")
-            IO.puts(NervesMCP.History.get())
+            IO.puts(DeviceMCP.History.get())
             IO.puts("--- End History ---")
             input_loop(connection_module)
 

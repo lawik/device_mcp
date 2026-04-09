@@ -1,8 +1,8 @@
-defmodule NervesMCP.Connection.SSH do
+defmodule DeviceMCP.Connection.SSH do
   @moduledoc """
-  Handles SSH connection to a Nerves device.
+  Handles SSH connection to an embedded device.
 
-  Uses a Port to maintain an interactive SSH session and evaluate Elixir code.
+  Uses a Port to maintain an interactive SSH session and run commands.
   Automatically reconnects if the SSH connection drops (e.g. device reboot).
   """
 
@@ -17,12 +17,12 @@ defmodule NervesMCP.Connection.SSH do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
-  def eval(code, timeout \\ 15000) do
-    GenServer.call(__MODULE__, {:eval, code, timeout}, timeout + 1000)
+  def eval(command, timeout \\ 15000) do
+    GenServer.call(__MODULE__, {:eval, command, timeout}, timeout + 1000)
   end
 
-  def eval_output(code, timeout \\ 15000) do
-    GenServer.call(__MODULE__, {:eval_output, code, timeout}, timeout + 1000)
+  def eval_output(command, timeout \\ 15000) do
+    GenServer.call(__MODULE__, {:eval_output, command, timeout}, timeout + 1000)
   end
 
   def attach_console(pid \\ self()) do
@@ -55,7 +55,7 @@ defmodule NervesMCP.Connection.SSH do
   end
 
   defp connect(state) do
-    config = Application.get_env(:nerves_mcp, :connection, [])
+    config = Application.get_env(:device_mcp, :connection, [])
 
     host = Keyword.fetch!(config, :host)
     user = Keyword.get(config, :user, "root")
@@ -129,87 +129,39 @@ defmodule NervesMCP.Connection.SSH do
   end
 
   @impl true
-  def handle_call({:eval, _code, _timeout}, _from, %{port: nil} = state) do
+  def handle_call({:eval, _command, _timeout}, _from, %{port: nil} = state) do
     {:reply, {:error, "Device not connected (reconnecting...)"}, state}
   end
 
-  def handle_call({:eval, code, timeout}, from, state) do
+  def handle_call({:eval, command, timeout}, from, state) do
     marker = generate_marker()
 
-    wrapped_code = """
-    (fn ->
-      result = try do
-        {value, _binding} = Code.eval_string(#{inspect(code)})
-        {:ok, inspect(value, pretty: true, limit: :infinity)}
-      rescue
-        e -> {:error, Exception.format(:error, e, __STACKTRACE__)}
-      catch
-        kind, reason -> {:error, Exception.format(kind, reason, __STACKTRACE__)}
-      end
-      IO.puts("#{marker}_START")
-      case result do
-        {:ok, output} -> IO.puts(output)
-        {:error, msg} -> IO.puts("ERROR: " <> msg)
-      end
-      IO.puts("#{marker}_END")
-      :ok
-    end).()
-    """
+    wrapped = "echo '#{marker}_START'\n#{command}\necho '#{marker}_END'\n"
 
-    Port.command(state.port, wrapped_code <> "\n\n")
+    Port.command(state.port, wrapped)
 
     timer_ref = Process.send_after(self(), {:timeout, from}, timeout)
 
     {:noreply, %{state | waiting: {from, marker, timer_ref, ""}}}
   end
 
-  def handle_call({:eval_output, _code, _timeout}, _from, %{port: nil} = state) do
+  def handle_call({:eval_output, _command, _timeout}, _from, %{port: nil} = state) do
     {:reply, {:error, "Device not connected (reconnecting...)"}, state}
   end
 
-  def handle_call({:eval_output, code, timeout}, from, state) do
+  def handle_call({:eval_output, command, timeout}, from, state) do
     marker = generate_marker()
 
-    # Wrap code to capture IO output using StringIO
-    wrapped_code = """
-    (fn ->
-      {:ok, capture_pid} = StringIO.open("")
-      old_gl = Process.group_leader()
-      Process.group_leader(self(), capture_pid)
+    wrapped =
+      "echo '#{marker}_START'\n" <>
+        "echo 'OUTPUT:'\n" <>
+        "#{command} 2>&1\n" <>
+        "__mcp_rc=$?\n" <>
+        "echo 'RESULT:'\n" <>
+        "echo \"Exit code: $__mcp_rc\"\n" <>
+        "echo '#{marker}_END'\n"
 
-      {output, result} = try do
-        {value, _binding} = Code.eval_string(#{inspect(code)})
-        Process.group_leader(self(), old_gl)
-        {_, captured} = StringIO.contents(capture_pid)
-        {captured, {:ok, inspect(value, pretty: true, limit: :infinity)}}
-      rescue
-        e ->
-          Process.group_leader(self(), old_gl)
-          {_, captured} = StringIO.contents(capture_pid)
-          {captured, {:error, Exception.format(:error, e, __STACKTRACE__)}}
-      catch
-        kind, reason ->
-          Process.group_leader(self(), old_gl)
-          {_, captured} = StringIO.contents(capture_pid)
-          {captured, {:error, Exception.format(kind, reason, __STACKTRACE__)}}
-      end
-
-      StringIO.close(capture_pid)
-
-      IO.puts("#{marker}_START")
-      IO.puts("OUTPUT:")
-      IO.write(output)
-      IO.puts("RESULT:")
-      case result do
-        {:ok, val} -> IO.puts(val)
-        {:error, msg} -> IO.puts("ERROR: " <> msg)
-      end
-      IO.puts("#{marker}_END")
-      :ok
-    end).()
-    """
-
-    Port.command(state.port, wrapped_code <> "\n\n")
+    Port.command(state.port, wrapped)
 
     timer_ref = Process.send_after(self(), {:timeout, from}, timeout)
 
@@ -228,7 +180,7 @@ defmodule NervesMCP.Connection.SSH do
 
   @impl true
   def handle_info({port, {:data, data}}, %{port: port, waiting: nil, console: nil} = state) do
-    NervesMCP.History.push(data)
+    DeviceMCP.History.push(data)
     {:noreply, state}
   end
 
@@ -236,7 +188,7 @@ defmodule NervesMCP.Connection.SSH do
         {port, {:data, data}},
         %{port: port, waiting: nil, console: {pid, _ref}} = state
       ) do
-    NervesMCP.History.push(data)
+    DeviceMCP.History.push(data)
     send(pid, {:console_data, data})
     {:noreply, state}
   end
@@ -245,22 +197,27 @@ defmodule NervesMCP.Connection.SSH do
         {port, {:data, data}},
         %{port: port, waiting: {from, marker, timer_ref, acc}} = state
       ) do
-    NervesMCP.History.push(data)
+    DeviceMCP.History.push(data)
     new_acc = acc <> data
 
-    start_marker = "#{marker}_START\r\n"
-    end_marker = "#{marker}_END\r\n"
+    start_marker = "#{marker}_START"
+    end_marker = "#{marker}_END"
 
     new_acc =
       if String.contains?(new_acc, start_marker) do
         [_, rest] = String.split(new_acc, start_marker, parts: 2)
-        rest
+        # Strip the newline after the start marker
+        String.replace_leading(rest, "\r\n", "")
+        |> String.replace_leading("\r", "")
+        |> String.replace_leading("\n", "")
       else
         new_acc
       end
 
     if String.contains?(new_acc, end_marker) do
       [result | _] = String.split(new_acc, end_marker)
+      # Trim trailing whitespace/newline before end marker echo
+      result = String.trim_trailing(result)
       Process.cancel_timer(timer_ref)
       GenServer.reply(from, {:ok, result})
       {:noreply, %{state | waiting: nil}}

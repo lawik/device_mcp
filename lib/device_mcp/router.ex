@@ -1,4 +1,4 @@
-defmodule NervesMCP.Router do
+defmodule DeviceMCP.Router do
   @moduledoc false
 
   use Plug.Router
@@ -9,7 +9,7 @@ defmodule NervesMCP.Router do
 
   forward("/mcp",
     to: EMCP.Transport.StreamableHTTP,
-    init_opts: [server: NervesMCP.Server]
+    init_opts: [server: DeviceMCP.Server]
   )
 
   match _ do

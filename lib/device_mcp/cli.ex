@@ -1,6 +1,6 @@
-defmodule NervesMCP.CLI do
+defmodule DeviceMCP.CLI do
   @moduledoc """
-  CLI argument parsing and connection setup for NervesMCP.
+  CLI argument parsing and connection setup for DeviceMCP.
 
   CLI args override values from config/config.exs. If no args are provided
   but config exists, the config values are used as-is.
@@ -8,12 +8,12 @@ defmodule NervesMCP.CLI do
   Supports two connection modes:
 
   **Serial (UART):**
-      nerves_mcp /dev/ttyUSB0
-      nerves_mcp --serial /dev/ttyUSB0 --speed 115200
+      device_mcp /dev/ttyUSB0
+      device_mcp --serial /dev/ttyUSB0 --speed 115200
 
   **SSH:**
-      nerves_mcp nerves.local
-      nerves_mcp --ssh nerves.local --user root --ssh-port 22
+      device_mcp device.local
+      device_mcp --ssh device.local --user root --ssh-port 22
 
   Common options:
       --port PORT    MCP server port (default: 13000)
@@ -43,9 +43,9 @@ defmodule NervesMCP.CLI do
     end
   end
 
-  defp handle_command("console"), do: NervesMCP.console()
-  defp handle_command("history"), do: NervesMCP.history()
-  defp handle_command("exit"), do: NervesMCP.exit()
+  defp handle_command("console"), do: DeviceMCP.console()
+  defp handle_command("history"), do: DeviceMCP.history()
+  defp handle_command("exit"), do: DeviceMCP.exit()
   defp handle_command("help"), do: IO.puts("Commands: console, history, exit, help")
   defp handle_command(""), do: :ok
   defp handle_command(other), do: IO.puts("Unknown command: #{other}. Type 'help' for commands.")
@@ -68,12 +68,12 @@ defmodule NervesMCP.CLI do
         ]
       )
 
-    existing_config = Application.get_env(:nerves_mcp, :connection, [])
+    existing_config = Application.get_env(:device_mcp, :connection, [])
     connection = resolve_connection(opts, positional, existing_config)
-    mcp_port = Keyword.get(opts, :port, Application.get_env(:nerves_mcp, :port, 13000))
+    mcp_port = Keyword.get(opts, :port, Application.get_env(:device_mcp, :port, 13000))
 
-    Application.put_env(:nerves_mcp, :connection, connection)
-    Application.put_env(:nerves_mcp, :port, mcp_port)
+    Application.put_env(:device_mcp, :connection, connection)
+    Application.put_env(:device_mcp, :port, mcp_port)
 
     start_children(connection, mcp_port)
 
@@ -86,7 +86,7 @@ defmodule NervesMCP.CLI do
           "ssh #{Keyword.get(connection, :user, "root")}@#{Keyword.fetch!(connection, :host)}:#{Keyword.get(connection, :port, 22)}"
       end
 
-    IO.puts("NervesMCP started on port #{mcp_port} via #{connection_desc}")
+    IO.puts("DeviceMCP started on port #{mcp_port} via #{connection_desc}")
   end
 
   defp resolve_connection(opts, positional, existing_config) do
@@ -113,15 +113,15 @@ defmodule NervesMCP.CLI do
 
       true ->
         IO.puts("""
-        Usage: nerves_mcp <device-or-host> [options]
+        Usage: device_mcp <device-or-host> [options]
 
         Examples:
-          nerves_mcp /dev/ttyUSB0                   # Serial connection
-          nerves_mcp /dev/ttyUSB0 --speed 9600      # Serial with custom baud rate
-          nerves_mcp nerves.local                    # SSH connection
-          nerves_mcp nerves.local --user root        # SSH with custom user
-          nerves_mcp --serial /dev/ttyACM0           # Explicit serial
-          nerves_mcp --ssh 192.168.1.100             # Explicit SSH
+          device_mcp /dev/ttyUSB0                   # Serial connection
+          device_mcp /dev/ttyUSB0 --speed 9600      # Serial with custom baud rate
+          device_mcp device.local                    # SSH connection
+          device_mcp device.local --user root        # SSH with custom user
+          device_mcp --serial /dev/ttyACM0           # Explicit serial
+          device_mcp --ssh 192.168.1.100             # Explicit SSH
 
         Options:
           --port PORT        MCP server port (default: 13000)
@@ -180,18 +180,18 @@ defmodule NervesMCP.CLI do
   defp start_children(connection, mcp_port) do
     connection_child =
       case Keyword.fetch!(connection, :type) do
-        :uart -> NervesMCP.Connection.UART
-        :ssh -> NervesMCP.Connection.SSH
+        :uart -> DeviceMCP.Connection.UART
+        :ssh -> DeviceMCP.Connection.SSH
       end
 
     children = [
-      NervesMCP.History,
-      {Bandit, plug: NervesMCP.Router, port: mcp_port},
+      DeviceMCP.History,
+      {Bandit, plug: DeviceMCP.Router, port: mcp_port},
       connection_child
     ]
 
     for child <- children do
-      Supervisor.start_child(NervesMCP.Supervisor, child)
+      Supervisor.start_child(DeviceMCP.Supervisor, child)
     end
   end
 end

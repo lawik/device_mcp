@@ -1,15 +1,15 @@
-defmodule NervesMCP.MixProject do
+defmodule DeviceMCP.MixProject do
   use Mix.Project
 
   def project do
     [
-      app: :nerves_mcp,
+      app: :device_mcp,
       version: "0.1.0",
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
-      name: "Nerves mcp",
-      description: "TODO: write a proper description",
+      name: "DeviceMCP",
+      description: "MCP server for interacting with embedded devices via serial or SSH",
       docs: docs(),
       package: package(),
       aliases: aliases(),
@@ -22,7 +22,7 @@ defmodule NervesMCP.MixProject do
   def application do
     [
       extra_applications: [:logger],
-      mod: {NervesMCP.Application, []}
+      mod: {DeviceMCP.Application, []}
     ]
   end
 
@@ -35,9 +35,9 @@ defmodule NervesMCP.MixProject do
 
   def package do
     [
-      name: :nerves_mcp,
+      name: :device_mcp,
       licenses: ["Apache-2.0"],
-      links: %{"GitHub" => "https://github.com/TODO/nerves_mcp"}
+      links: %{"GitHub" => "https://github.com/TODO/device_mcp"}
     ]
   end
 
@@ -56,7 +56,7 @@ defmodule NervesMCP.MixProject do
   end
 
   def escript do
-    [main_module: NervesMCP.CLI]
+    [main_module: DeviceMCP.CLI]
   end
 
   def dialyzer do
